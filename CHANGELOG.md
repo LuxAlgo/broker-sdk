@@ -2,6 +2,12 @@
 
 All notable changes to `@luxalgo/broker-sdk` are documented here.
 
+## Unreleased
+
+### Fixed
+
+- **IBKR Flex:** trades now carry `assetClass` and `multiplier` when the Flex query includes Asset Class and Multiplier. Both were dropped, so apps that compute P&L from fills counted options and futures at a contract size of 1.
+
 ## 0.7.0
 
 ### Added
