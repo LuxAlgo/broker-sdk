@@ -90,6 +90,9 @@ export const parseFlexStatement = (xml: string, options: NormalizationContext = 
     if (quantity <= 0 || price <= 0) continue;
     const commission = asFiniteNumber(attr(trade, "ibCommission"));
     const executedAt = flexDateToIso(attr(trade, "dateTime", "tradeDate"));
+    const assetCategory = attr(trade, "assetCategory");
+    const assetClass = assetCategory ? FLEX_ASSET_CLASSES[assetCategory] : undefined;
+    const multiplier = asFiniteNumber(attr(trade, "multiplier"));
     trades.push({
       symbol,
       side: side === "BUY" ? "buy" : "sell",
@@ -97,6 +100,8 @@ export const parseFlexStatement = (xml: string, options: NormalizationContext = 
       price,
       ...(commission !== undefined ? { fee: Math.abs(commission) } : {}),
       ...(executedAt ? { executedAt } : {}),
+      ...(assetClass ? { assetClass } : {}),
+      ...(multiplier !== undefined && multiplier > 0 ? { multiplier } : {}),
     });
   }
 
