@@ -2,13 +2,18 @@
   Optional USD normalization for aggregate stats across mixed-currency
   accounts. Explicit and opt-in: `getUsdRates` calls frankfurter.dev (daily
   ECB reference rates, keyless) — the SDK never makes this request on its
-  own, only when you call it. Fail-soft: with no rate available an amount
-  passes through unconverted, which beats making money disappear from a
-  total.
+  own, only when you call it. If that host fails or hangs, the same ECB
+  rates are read from a second host. Fail-soft: with no rate available an
+  amount passes through unconverted, which beats making money disappear
+  from a total.
 */
 
-const FRANKFURTER_URL = "https://api.frankfurter.dev/v1/latest?base=USD";
+const RATE_URLS = [
+  "https://api.frankfurter.dev/v1/latest?base=USD",
+  "https://allratestoday.com/api/compat/frankfurter/latest?base=USD",
+];
 const CACHE_TTL_MS = 12 * 60 * 60 * 1000;
+const REQUEST_TIMEOUT_MS = 10_000;
 
 let cached: { rates: Record<string, number>; fetchedAt: number } | null = null;
 
@@ -20,17 +25,20 @@ export const getUsdRates = async (fetchImpl: typeof globalThis.fetch = globalThi
   if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
     return cached.rates;
   }
-  try {
-    const response = await fetchImpl(FRANKFURTER_URL);
-    if (response.ok) {
-      const body = (await response.json()) as { rates?: Record<string, number> };
-      const rates = body.rates ?? {};
-      if (Object.keys(rates).length > 0) {
-        cached = { rates, fetchedAt: Date.now() };
+  for (const url of RATE_URLS) {
+    try {
+      const response = await fetchImpl(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+      if (response.ok) {
+        const body = (await response.json()) as { rates?: Record<string, number> };
+        const rates = body.rates ?? {};
+        if (Object.keys(rates).length > 0) {
+          cached = { rates, fetchedAt: Date.now() };
+          break;
+        }
       }
+    } catch {
+      // Try the next host; stale rates (or none) beat a failed computation.
     }
-  } catch {
-    // Stale rates (or none) beat a failed computation.
   }
   return cached?.rates ?? {};
 };
